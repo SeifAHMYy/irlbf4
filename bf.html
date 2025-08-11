@@ -1,0 +1,1346 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Battlefield 4 Live Flag Capture</title>
+    <!-- Firebase SDK -->
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
+    <style>
+        /* BF4 Style Variables */
+        :root {
+            --bf4-dark: #0d141c;
+            --bf4-darker: #080d13;
+            --bf4-blue: #0076c8;
+            --bf4-blue-light: #0088e0;
+            --bf4-red: #c62828;
+            --bf4-red-light: #e53935;
+            --bf4-yellow: #e6b800;
+            --bf4-yellow-light: #ffd600;
+            --bf4-green: #2ea44f;
+            --bf4-green-light: #3fc25f;
+            --bf4-white: #e0e0e0;
+            --bf4-gray: #8a9ba8;
+            --bf4-border: #2a3a48;
+            --bf4-overlay: rgba(13, 20, 28, 0.95);
+        }
+
+        /* BF4 Global Styles */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Arial Narrow', 'Arial', sans-serif;
+            text-transform: uppercase;
+        }
+
+        body {
+            background: var(--bf4-darker);
+            color: var(--bf4-white);
+            min-height: 100vh;
+            overflow-x: hidden;
+            background-image: 
+                radial-gradient(circle at 10% 20%, rgba(0, 118, 200, 0.1) 0%, transparent 20%),
+                radial-gradient(circle at 90% 80%, rgba(198, 40, 40, 0.1) 0%, transparent 20%);
+        }
+
+        .app-container {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+
+        .header {
+            display: flex;
+            align-items: center;
+            margin-bottom: 30px;
+            padding-bottom: 15px;
+            border-bottom: 1px solid var(--bf4-border);
+        }
+
+        .logo {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .logo-icon {
+            width: 40px;
+            height: 40px;
+            background: var(--bf4-blue);
+            clip-path: polygon(0 0, 100% 0, 100% 75%, 50% 100%, 0 75%);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            font-size: 24px;
+        }
+
+        .logo-text {
+            font-size: 28px;
+            font-weight: bold;
+            letter-spacing: 1px;
+            background: linear-gradient(to right, var(--bf4-blue), var(--bf4-white));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            text-shadow: 0 0 10px rgba(0, 118, 200, 0.3);
+        }
+
+        .view {
+            display: none;
+            animation: fadeIn 0.5s ease;
+        }
+
+        .view.active {
+            display: block;
+        }
+
+        .panel {
+            background: var(--bf4-dark);
+            border: 1px solid var(--bf4-border);
+            border-radius: 4px;
+            padding: 20px;
+            margin-bottom: 20px;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.3);
+        }
+
+        .panel-title {
+            font-size: 18px;
+            margin-bottom: 15px;
+            color: var(--bf4-blue-light);
+            font-weight: bold;
+            letter-spacing: 1px;
+        }
+
+        /* Buttons - BF4 Style */
+        .btn {
+            display: inline-block;
+            padding: 12px 24px;
+            border: none;
+            border-radius: 3px;
+            font-weight: bold;
+            font-size: 14px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            position: relative;
+            overflow: hidden;
+            background: linear-gradient(to bottom, #2a3a48, #1a2630);
+            color: var(--bf4-white);
+            border: 1px solid var(--bf4-border);
+        }
+
+        .btn:before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.1), transparent);
+            transition: 0.5s;
+        }
+
+        .btn:hover:before {
+            left: 100%;
+        }
+
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.4);
+        }
+
+        .btn:active {
+            transform: translateY(1px);
+        }
+
+        .btn-blue {
+            background: linear-gradient(to bottom, var(--bf4-blue), #0060a0);
+            border: 1px solid #005a96;
+        }
+
+        .btn-red {
+            background: linear-gradient(to bottom, var(--bf4-red), #a02020);
+            border: 1px solid #9a1d1d;
+        }
+
+        .btn-green {
+            background: linear-gradient(to bottom, var(--bf4-green), #258740);
+            border: 1px solid #218038;
+        }
+
+        .btn-yellow {
+            background: linear-gradient(to bottom, var(--bf4-yellow), #c79a00);
+            border: 1px solid #bf9300;
+        }
+
+        .btn-large {
+            padding: 15px 30px;
+            font-size: 16px;
+            width: 100%;
+        }
+
+        .btn-back {
+            margin-right: 10px;
+            padding: 8px 15px;
+        }
+
+        /* Form Elements */
+        .form-group {
+            margin-bottom: 20px;
+        }
+
+        .form-label {
+            display: block;
+            margin-bottom: 8px;
+            color: var(--bf4-gray);
+            font-size: 14px;
+        }
+
+        .form-input {
+            width: 100%;
+            padding: 12px;
+            background: #1a2630;
+            border: 1px solid var(--bf4-border);
+            border-radius: 3px;
+            color: var(--bf4-white);
+            font-size: 16px;
+        }
+
+        .form-input:focus {
+            outline: none;
+            border-color: var(--bf4-blue);
+            box-shadow: 0 0 0 2px rgba(0, 118, 200, 0.2);
+        }
+
+        .radio-group {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 15px;
+            margin-top: 10px;
+        }
+
+        .radio-option {
+            display: flex;
+            align-items: center;
+            cursor: pointer;
+        }
+
+        .radio-option input {
+            display: none;
+        }
+
+        .radio-label {
+            display: inline-block;
+            padding: 8px 15px;
+            border: 1px solid var(--bf4-border);
+            border-radius: 3px;
+            background: #1a2630;
+            transition: all 0.3s ease;
+        }
+
+        .radio-option input:checked + .radio-label {
+            border-color: var(--bf4-blue);
+            background: rgba(0, 118, 200, 0.2);
+            box-shadow: 0 0 10px rgba(0, 118, 200, 0.3);
+        }
+
+        .color-label {
+            display: flex;
+            align-items: center;
+        }
+
+        .color-preview {
+            width: 20px;
+            height: 20px;
+            border-radius: 3px;
+            margin-right: 10px;
+        }
+
+        .color-blue {
+            background: var(--bf4-blue);
+        }
+
+        .color-red {
+            background: var(--bf4-red);
+        }
+
+        .color-yellow {
+            background: var(--bf4-yellow);
+        }
+
+        .color-green {
+            background: var(--bf4-green);
+        }
+
+        /* Battle Cards */
+        .battle-list {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+            gap: 20px;
+        }
+
+        .battle-card {
+            background: #15202b;
+            border: 1px solid var(--bf4-border);
+            border-radius: 4px;
+            overflow: hidden;
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+            cursor: pointer;
+        }
+
+        .battle-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 20px rgba(0, 0, 0, 0.3);
+        }
+
+        .battle-card-header {
+            padding: 15px;
+            background: linear-gradient(to right, #1c2b3a, #15202b);
+            border-bottom: 1px solid var(--bf4-border);
+        }
+
+        .battle-card-title {
+            font-size: 18px;
+            font-weight: bold;
+            margin-bottom: 5px;
+            color: var(--bf4-white);
+        }
+
+        .battle-card-id {
+            font-size: 14px;
+            color: var(--bf4-gray);
+        }
+
+        .battle-card-body {
+            padding: 15px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .battle-card-status {
+            font-size: 14px;
+            padding: 5px 10px;
+            border-radius: 3px;
+            font-weight: bold;
+        }
+
+        .status-pending {
+            background: rgba(230, 184, 0, 0.2);
+            color: var(--bf4-yellow);
+        }
+
+        .status-active {
+            background: rgba(46, 164, 79, 0.2);
+            color: var(--bf4-green);
+        }
+
+        .status-ended {
+            background: rgba(198, 40, 40, 0.2);
+            color: var(--bf4-red);
+        }
+
+        /* Flag Point UI */
+        .flag-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 300px;
+        }
+
+        .flag-display {
+            width: 200px;
+            height: 200px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 80px;
+            font-weight: bold;
+            margin-bottom: 30px;
+            position: relative;
+            box-shadow: 0 0 30px rgba(0, 0, 0, 0.5);
+            border: 5px solid rgba(255, 255, 255, 0.2);
+            transition: all 0.5s ease;
+        }
+
+        .flag-blue {
+            background: linear-gradient(135deg, var(--bf4-blue), #005a96);
+        }
+
+        .flag-red {
+            background: linear-gradient(135deg, var(--bf4-red), #a02020);
+        }
+
+        .flag-yellow {
+            background: linear-gradient(135deg, var(--bf4-yellow), #c79a00);
+        }
+
+        .flag-green {
+            background: linear-gradient(135deg, var(--bf4-green), #258740);
+        }
+
+        .flag-neutral {
+            background: linear-gradient(135deg, #5a6268, #3a4248);
+        }
+
+        .flag-capturing {
+            animation: pulse 1.5s infinite;
+        }
+
+        .flag-status {
+            font-size: 24px;
+            margin-bottom: 20px;
+            text-align: center;
+        }
+
+        .capture-controls {
+            display: flex;
+            gap: 15px;
+            margin-top: 20px;
+        }
+
+        .capture-btn {
+            width: 80px;
+            height: 80px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            font-size: 14px;
+            cursor: pointer;
+            border: 3px solid rgba(255, 255, 255, 0.3);
+            transition: all 0.3s ease;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .capture-btn:before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.2), transparent);
+            transition: 0.5s;
+        }
+
+        .capture-btn:hover:before {
+            left: 100%;
+        }
+
+        .capture-btn:active {
+            transform: scale(0.95);
+        }
+
+        /* Host View */
+        .flags-overview {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+            gap: 20px;
+            margin-top: 20px;
+        }
+
+        .mini-flag {
+            width: 100%;
+            aspect-ratio: 1;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+            font-weight: bold;
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.3);
+            border: 2px solid rgba(255, 255, 255, 0.2);
+            transition: all 0.3s ease;
+            position: relative;
+        }
+
+        .mini-flag.capturing:after {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(255, 255, 255, 0.3);
+            animation: pulse 2s infinite;
+            border-radius: 8px;
+            z-index: 0;
+        }
+
+        .mini-flag-content {
+            z-index: 1;
+        }
+
+        /* End Screen */
+        .end-screen {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background: var(--bf4-overlay);
+            z-index: 1000;
+            animation: fadeIn 0.5s ease;
+        }
+
+        .end-title {
+            font-size: 72px;
+            font-weight: bold;
+            margin-bottom: 30px;
+            text-shadow: 0 0 20px rgba(255, 255, 255, 0.5);
+            animation: textPulse 2s infinite;
+        }
+
+        .victory {
+            color: var(--bf4-green-light);
+        }
+
+        .defeat {
+            color: var(--bf4-red-light);
+        }
+
+        .winner-info {
+            font-size: 24px;
+            margin-bottom: 40px;
+            text-align: center;
+        }
+
+        .winner-color {
+            display: inline-block;
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            vertical-align: middle;
+            margin: 0 10px;
+        }
+
+        /* Animations */
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+
+        @keyframes pulse {
+            0% { box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.4); }
+            70% { box-shadow: 0 0 0 20px rgba(255, 255, 255, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(255, 255, 255, 0); }
+        }
+
+        @keyframes textPulse {
+            0% { text-shadow: 0 0 10px currentColor; }
+            50% { text-shadow: 0 0 30px currentColor; }
+            100% { text-shadow: 0 0 10px currentColor; }
+        }
+
+        .capture-progress {
+            position: absolute;
+            bottom: -10px;
+            left: 0;
+            width: 100%;
+            height: 6px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 3px;
+            overflow: hidden;
+        }
+
+        .capture-progress-bar {
+            height: 100%;
+            background: currentColor;
+            width: 0%;
+            transition: width 0.1s linear;
+        }
+
+        /* Loading Spinner */
+        .spinner {
+            width: 40px;
+            height: 40px;
+            border: 4px solid rgba(255, 255, 255, 0.1);
+            border-radius: 50%;
+            border-top-color: var(--bf4-blue);
+            animation: spin 1s linear infinite;
+            margin: 20px auto;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        /* Toast Messages */
+        .toast {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            padding: 15px 25px;
+            background: var(--bf4-dark);
+            border: 1px solid var(--bf4-border);
+            border-radius: 4px;
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.5);
+            transform: translateY(100px);
+            opacity: 0;
+            transition: all 0.3s ease;
+            z-index: 1001;
+        }
+
+        .toast.show {
+            transform: translateY(0);
+            opacity: 1;
+        }
+
+        .toast-success {
+            border-left: 4px solid var(--bf4-green);
+        }
+
+        .toast-error {
+            border-left: 4px solid var(--bf4-red);
+        }
+
+        /* Responsive */
+        @media (max-width: 768px) {
+            .battle-list {
+                grid-template-columns: 1fr;
+            }
+            
+            .capture-controls {
+                flex-wrap: wrap;
+                justify-content: center;
+            }
+            
+            .capture-btn {
+                width: 70px;
+                height: 70px;
+            }
+            
+            .end-title {
+                font-size: 48px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="app-container">
+        <!-- Home View -->
+        <div id="home-view" class="view active">
+            <div class="header">
+                <div class="logo">
+                    <div class="logo-icon">4</div>
+                    <div class="logo-text">Battlefield 4</div>
+                </div>
+            </div>
+
+            <div class="panel">
+                <div class="panel-title">Battle Operations</div>
+                <div class="form-group">
+                    <button id="create-battle-btn" class="btn btn-blue btn-large">Create New Battle</button>
+                </div>
+                <div class="form-group">
+                    <button id="assign-flag-btn" class="btn btn-green btn-large">Assign as Flag Point</button>
+                </div>
+            </div>
+
+            <div class="panel">
+                <div class="panel-title">Active Battles</div>
+                <div id="battles-list" class="battle-list">
+                    <div class="spinner"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Create Battle View -->
+        <div id="create-battle-view" class="view">
+            <div class="header">
+                <button class="btn btn-back" id="create-back-btn">← Back</button>
+                <div class="logo-text">Create Battle</div>
+            </div>
+
+            <div class="panel">
+                <div class="form-group">
+                    <label class="form-label">Battle Name</label>
+                    <input type="text" id="battle-name" class="form-input" placeholder="Enter battle name">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Battle ID (Unique Identifier)</label>
+                    <input type="text" id="battle-id" class="form-input" placeholder="Enter unique ID">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Game Mode</label>
+                    <div class="radio-group">
+                        <div class="radio-option">
+                            <input type="radio" id="mode-ctf" name="game-mode" value="ctf" checked>
+                            <label for="mode-ctf" class="radio-label">Capture the Flag</label>
+                        </div>
+                    </div>
+                </div>
+                <button id="create-battle-submit" class="btn btn-blue btn-large">Create Battle</button>
+            </div>
+        </div>
+
+        <!-- Assign Flag View -->
+        <div id="assign-flag-view" class="view">
+            <div class="header">
+                <button class="btn btn-back" id="assign-back-btn">← Back</button>
+                <div class="logo-text">Assign Flag Point</div>
+            </div>
+
+            <div class="panel">
+                <div class="form-group">
+                    <label class="form-label">Battle ID</label>
+                    <input type="text" id="flag-battle-id" class="form-input" placeholder="Enter battle ID">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Objective Letter</label>
+                    <select id="flag-objective" class="form-input">
+                        <option value="A">A</option>
+                        <option value="B">B</option>
+                        <option value="C">C</option>
+                        <option value="D">D</option>
+                        <option value="E">E</option>
+                        <option value="F">F</option>
+                        <option value="G">G</option>
+                        <option value="H">H</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Initial Team Color</label>
+                    <div class="radio-group">
+                        <div class="radio-option">
+                            <input type="radio" id="color-blue" name="flag-color" value="blue" checked>
+                            <label for="color-blue" class="radio-label">
+                                <span class="color-label">
+                                    <span class="color-preview color-blue"></span>
+                                    Blue
+                                </span>
+                            </label>
+                        </div>
+                        <div class="radio-option">
+                            <input type="radio" id="color-red" name="flag-color" value="red">
+                            <label for="color-red" class="radio-label">
+                                <span class="color-label">
+                                    <span class="color-preview color-red"></span>
+                                    Red
+                                </span>
+                            </label>
+                        </div>
+                        <div class="radio-option">
+                            <input type="radio" id="color-yellow" name="flag-color" value="yellow">
+                            <label for="color-yellow" class="radio-label">
+                                <span class="color-label">
+                                    <span class="color-preview color-yellow"></span>
+                                    Yellow
+                                </span>
+                            </label>
+                        </div>
+                        <div class="radio-option">
+                            <input type="radio" id="color-green" name="flag-color" value="green">
+                            <label for="color-green" class="radio-label">
+                                <span class="color-label">
+                                    <span class="color-preview color-green"></span>
+                                    Green
+                                </span>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+                <button id="assign-flag-submit" class="btn btn-green btn-large">Assign as Flag Point</button>
+            </div>
+        </div>
+
+        <!-- Host Battle View -->
+        <div id="host-view" class="view">
+            <div class="header">
+                <button class="btn btn-back" id="host-back-btn">← Back</button>
+                <div class="logo-text">Battle Command</div>
+            </div>
+
+            <div class="panel">
+                <div class="panel-title">Battle: <span id="host-battle-name">Loading...</span></div>
+                <div class="form-group">
+                    <div>Battle ID: <span id="host-battle-id" class="status-pending" style="display: inline-block; padding: 2px 8px; border-radius: 3px;"></span></div>
+                    <div>Status: <span id="host-battle-status" class="status-pending" style="display: inline-block; padding: 2px 8px; border-radius: 3px;">PENDING</span></div>
+                </div>
+                <div class="form-group">
+                    <button id="start-battle-btn" class="btn btn-blue btn-large">Start Battle</button>
+                </div>
+            </div>
+
+            <div class="panel">
+                <div class="panel-title">Flag Points</div>
+                <div id="flags-container" class="flags-overview">
+                    <!-- Flag points will be dynamically added here -->
+                </div>
+            </div>
+        </div>
+
+        <!-- Flag Point View -->
+        <div id="flag-view" class="view">
+            <div class="flag-container">
+                <div id="flag-display" class="flag-display flag-neutral">?</div>
+                <div id="flag-status" class="flag-status">Connecting to battle...</div>
+                <div id="capture-controls" class="capture-controls" style="display: none;">
+                    <button class="capture-btn btn-blue" data-team="blue">Capture<br>BLUE</button>
+                    <button class="capture-btn btn-red" data-team="red">Capture<br>RED</button>
+                    <button class="capture-btn btn-yellow" data-team="yellow">Capture<br>YELLOW</button>
+                    <button class="capture-btn btn-green" data-team="green">Capture<br>GREEN</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- End Screen (initially hidden) -->
+    <div id="end-screen" class="end-screen" style="display: none;">
+        <div id="end-title" class="end-title victory">VICTORY</div>
+        <div id="winner-info" class="winner-info">
+            <span>Winning Team: </span>
+            <span id="winner-color" class="winner-color"></span>
+            <span id="winner-name"></span>
+        </div>
+        <button id="end-ack-btn" class="btn btn-blue">Acknowledge</button>
+    </div>
+
+    <!-- Toast Messages -->
+    <div id="toast" class="toast"></div>
+
+    <!-- Audio Elements -->
+    <audio id="capture-sound" preload="auto">
+        <source src="https://assets.mixkit.co/sfx/preview/mixkit-unlock-game-notification-253.mp3" type="audio/mpeg">
+    </audio>
+    <audio id="victory-sound" preload="auto" loop>
+        <source src="https://assets.mixkit.co/sfx/preview/mixkit-winning-chimes-2015.mp3" type="audio/mpeg">
+    </audio>
+    <audio id="defeat-sound" preload="auto" loop>
+        <source src="https://assets.mixkit.co/sfx/preview/mixkit-sad-game-over-trombone-471.mp3" type="audio/mpeg">
+    </audio>
+
+    <script>
+        // Firebase configuration
+        const firebaseConfig = {
+            apiKey: "AIzaSyBzD3rJt0W3Kf2qyFmD6d8f0VqLZ0eJ7pA",
+            authDomain: "irlbf4.firebaseapp.com",
+            databaseURL: "https://irlbf4-default-rtdb.europe-west1.firebasedatabase.app",
+            projectId: "irlbf4",
+            storageBucket: "irlbf4.appspot.com",
+            messagingSenderId: "1234567890",
+            appId: "1:1234567890:web:abcdef1234567890"
+        };
+
+        // Initialize Firebase
+        firebase.initializeApp(firebaseConfig);
+        const database = firebase.database();
+
+        // App state
+        const appState = {
+            currentView: 'home',
+            currentBattle: null,
+            currentFlag: null,
+            captureTimers: {},
+            battleRef: null,
+            flagRef: null
+        };
+
+        // DOM Elements
+        const views = {
+            home: document.getElementById('home-view'),
+            createBattle: document.getElementById('create-battle-view'),
+            assignFlag: document.getElementById('assign-flag-view'),
+            host: document.getElementById('host-view'),
+            flag: document.getElementById('flag-view')
+        };
+
+        // Navigation buttons
+        document.getElementById('create-battle-btn').addEventListener('click', () => switchView('createBattle'));
+        document.getElementById('assign-flag-btn').addEventListener('click', () => switchView('assignFlag'));
+        document.getElementById('create-back-btn').addEventListener('click', () => switchView('home'));
+        document.getElementById('assign-back-btn').addEventListener('click', () => switchView('home'));
+        document.getElementById('host-back-btn').addEventListener('click', () => {
+            // Clean up Firebase listeners when leaving host view
+            if (appState.battleRef) {
+                appState.battleRef.off();
+                appState.battleRef = null;
+            }
+            switchView('home');
+        });
+
+        // Create battle form
+        document.getElementById('create-battle-submit').addEventListener('click', createBattle);
+
+        // Assign flag form
+        document.getElementById('assign-flag-submit').addEventListener('click', assignFlag);
+
+        // Start battle button
+        document.getElementById('start-battle-btn').addEventListener('click', startBattle);
+
+        // End screen button
+        document.getElementById('end-ack-btn').addEventListener('click', () => {
+            document.getElementById('end-screen').style.display = 'none';
+            document.getElementById('victory-sound').pause();
+            document.getElementById('defeat-sound').pause();
+        });
+
+        // Initialize the app
+        function init() {
+            loadBattles();
+        }
+
+        // Switch between views
+        function switchView(viewName) {
+            // Hide all views
+            Object.values(views).forEach(view => {
+                view.classList.remove('active');
+            });
+            
+            // Show the selected view
+            views[viewName].classList.add('active');
+            appState.currentView = viewName;
+            
+            // Perform view-specific initialization
+            if (viewName === 'home') {
+                loadBattles();
+            }
+        }
+
+        // Create a new battle
+        function createBattle() {
+            const battleName = document.getElementById('battle-name').value.trim();
+            const battleId = document.getElementById('battle-id').value.trim();
+            const gameMode = document.querySelector('input[name="game-mode"]:checked').value;
+            
+            if (!battleName || !battleId) {
+                showToast('Please enter battle name and ID', 'error');
+                return;
+            }
+            
+            // Check if battle ID is unique
+            const battleRef = database.ref('battles/' + battleId);
+            battleRef.once('value').then(snapshot => {
+                if (snapshot.exists()) {
+                    showToast('Battle ID already exists', 'error');
+                } else {
+                    // Create the battle
+                    battleRef.set({
+                        name: battleName,
+                        mode: gameMode,
+                        status: 'pending',
+                        createdAt: firebase.database.ServerValue.TIMESTAMP
+                    }).then(() => {
+                        showToast('Battle created successfully!', 'success');
+                        appState.currentBattle = battleId;
+                        switchView('host');
+                        setupHostView(battleId);
+                    }).catch(error => {
+                        showToast('Error creating battle: ' + error.message, 'error');
+                    });
+                }
+            });
+        }
+
+        // Assign a device as a flag point
+        function assignFlag() {
+            const battleId = document.getElementById('flag-battle-id').value.trim();
+            const objective = document.getElementById('flag-objective').value;
+            const color = document.querySelector('input[name="flag-color"]:checked').value;
+            
+            if (!battleId) {
+                showToast('Please enter a battle ID', 'error');
+                return;
+            }
+            
+            // Check if battle exists
+            const battleRef = database.ref('battles/' + battleId);
+            battleRef.once('value').then(snapshot => {
+                if (!snapshot.exists()) {
+                    showToast('Battle not found', 'error');
+                    return;
+                }
+                
+                // Check if objective is already taken in this battle
+                const flagRef = database.ref('flags/' + battleId + '/' + objective);
+                flagRef.once('value').then(flagSnapshot => {
+                    if (flagSnapshot.exists()) {
+                        showToast('Objective ' + objective + ' is already taken', 'error');
+                    } else {
+                        // Create the flag point
+                        flagRef.set({
+                            color: color,
+                            status: 'idle',
+                            objective: objective
+                        }).then(() => {
+                            showToast('Flag point assigned!', 'success');
+                            appState.currentBattle = battleId;
+                            appState.currentFlag = objective;
+                            switchView('flag');
+                            setupFlagView(battleId, objective);
+                        }).catch(error => {
+                            showToast('Error assigning flag: ' + error.message, 'error');
+                        });
+                    }
+                });
+            });
+        }
+
+        // Set up host view
+        function setupHostView(battleId) {
+            document.getElementById('host-battle-name').textContent = 'Loading...';
+            document.getElementById('host-battle-id').textContent = battleId;
+            document.getElementById('host-battle-status').textContent = 'PENDING';
+            document.getElementById('host-battle-status').className = 'status-pending';
+            
+            // Listen for battle changes
+            appState.battleRef = database.ref('battles/' + battleId);
+            appState.battleRef.on('value', snapshot => {
+                const battle = snapshot.val();
+                if (battle) {
+                    document.getElementById('host-battle-name').textContent = battle.name;
+                    document.getElementById('host-battle-status').textContent = battle.status.toUpperCase();
+                    
+                    // Update status color
+                    const statusEl = document.getElementById('host-battle-status');
+                    statusEl.className = battle.status === 'pending' ? 'status-pending' : 
+                                         battle.status === 'active' ? 'status-active' : 'status-ended';
+                    
+                    // Enable/disable start button
+                    document.getElementById('start-battle-btn').disabled = battle.status !== 'pending';
+                    
+                    // Handle battle end
+                    if (battle.status === 'ended') {
+                        showEndScreen(battle.winner, true);
+                    }
+                }
+            });
+            
+            // Listen for flag changes
+            const flagsRef = database.ref('flags/' + battleId);
+            flagsRef.on('value', snapshot => {
+                const flagsContainer = document.getElementById('flags-container');
+                flagsContainer.innerHTML = '';
+                
+                snapshot.forEach(flagSnapshot => {
+                    const flag = flagSnapshot.val();
+                    const flagEl = document.createElement('div');
+                    flagEl.className = 'mini-flag';
+                    
+                    // Set flag color
+                    flagEl.classList.add('flag-' + flag.color);
+                    
+                    // Add capturing animation if applicable
+                    if (flag.status === 'capturing') {
+                        flagEl.classList.add('capturing');
+                    }
+                    
+                    flagEl.innerHTML = `
+                        <div class="mini-flag-content">${flag.objective}</div>
+                    `;
+                    
+                    flagsContainer.appendChild(flagEl);
+                });
+            });
+        }
+
+        // Set up flag point view
+        function setupFlagView(battleId, objective) {
+            const flagDisplay = document.getElementById('flag-display');
+            const flagStatus = document.getElementById('flag-status');
+            const captureControls = document.getElementById('capture-controls');
+            
+            // Listen for battle status
+            const battleRef = database.ref('battles/' + battleId);
+            battleRef.on('value', snapshot => {
+                const battle = snapshot.val();
+                if (battle) {
+                    if (battle.status === 'pending') {
+                        flagStatus.textContent = 'GAME PENDING';
+                        captureControls.style.display = 'none';
+                    } else if (battle.status === 'active') {
+                        flagStatus.textContent = 'DEFEND THIS POSITION';
+                        captureControls.style.display = 'flex';
+                    } else if (battle.status === 'ended') {
+                        flagStatus.textContent = 'BATTLE ENDED';
+                        captureControls.style.display = 'none';
+                        showEndScreen(battle.winner, false);
+                    }
+                }
+            });
+            
+            // Listen for flag changes
+            appState.flagRef = database.ref('flags/' + battleId + '/' + objective);
+            appState.flagRef.on('value', snapshot => {
+                const flag = snapshot.val();
+                if (flag) {
+                    // Update flag display
+                    flagDisplay.textContent = flag.objective;
+                    flagDisplay.className = 'flag-display flag-' + flag.color;
+                    
+                    // Add/remove capturing animation
+                    if (flag.status === 'capturing') {
+                        flagDisplay.classList.add('flag-capturing');
+                    } else {
+                        flagDisplay.classList.remove('flag-capturing');
+                    }
+                }
+            });
+            
+            // Set up capture buttons
+            document.querySelectorAll('.capture-btn').forEach(btn => {
+                btn.addEventListener('mousedown', startCapture);
+                btn.addEventListener('touchstart', startCapture);
+                btn.addEventListener('mouseup', cancelCapture);
+                btn.addEventListener('touchend', cancelCapture);
+                btn.addEventListener('mouseleave', cancelCapture);
+            });
+        }
+
+        // Start battle
+        function startBattle() {
+            if (!appState.currentBattle) return;
+            
+            const battleRef = database.ref('battles/' + appState.currentBattle);
+            battleRef.update({
+                status: 'active',
+                startedAt: firebase.database.ServerValue.TIMESTAMP
+            }).then(() => {
+                showToast('Battle started!', 'success');
+            }).catch(error => {
+                showToast('Error starting battle: ' + error.message, 'error');
+            });
+        }
+
+        // Start capturing a flag
+        function startCapture(e) {
+            e.preventDefault();
+            
+            // Only allow capture in active battles
+            if (!appState.currentBattle || !appState.currentFlag) return;
+            
+            const team = this.getAttribute('data-team');
+            const flagRef = database.ref('flags/' + appState.currentBattle + '/' + appState.currentFlag);
+            
+            // Check if flag is already being captured
+            flagRef.once('value').then(snapshot => {
+                const flag = snapshot.val();
+                if (flag && flag.status !== 'capturing') {
+                    // Start capture process
+                    flagRef.update({
+                        status: 'capturing',
+                        capturingTeam: team,
+                        captureStart: firebase.database.ServerValue.TIMESTAMP
+                    }).then(() => {
+                        // Create a progress bar
+                        const progressBar = document.createElement('div');
+                        progressBar.className = 'capture-progress';
+                        progressBar.innerHTML = '<div class="capture-progress-bar"></div>';
+                        this.appendChild(progressBar);
+                        
+                        // Store the timer reference
+                        const timerId = setTimeout(() => {
+                            completeCapture(team);
+                            this.removeChild(progressBar);
+                        }, 60000);
+                        
+                        appState.captureTimers[team] = {
+                            timerId: timerId,
+                            progressBar: progressBar.querySelector('.capture-progress-bar'),
+                            startTime: Date.now()
+                        };
+                        
+                        // Update progress bar
+                        const updateProgress = () => {
+                            if (appState.captureTimers[team]) {
+                                const elapsed = Date.now() - appState.captureTimers[team].startTime;
+                                const progress = Math.min(100, (elapsed / 60000) * 100);
+                                appState.captureTimers[team].progressBar.style.width = progress + '%';
+                                
+                                if (progress < 100) {
+                                    requestAnimationFrame(updateProgress);
+                                }
+                            }
+                        };
+                        
+                        updateProgress();
+                        
+                        // Play capture sound
+                        document.getElementById('capture-sound').play();
+                    });
+                }
+            });
+        }
+
+        // Cancel capture
+        function cancelCapture() {
+            const team = this.getAttribute('data-team');
+            if (appState.captureTimers[team]) {
+                clearTimeout(appState.captureTimers[team].timerId);
+                
+                // Remove progress bar
+                if (this.contains(appState.captureTimers[team].progressBar.parentNode)) {
+                    this.removeChild(appState.captureTimers[team].progressBar.parentNode);
+                }
+                
+                delete appState.captureTimers[team];
+                
+                // Reset flag status
+                const flagRef = database.ref('flags/' + appState.currentBattle + '/' + appState.currentFlag);
+                flagRef.update({
+                    status: 'idle',
+                    capturingTeam: null,
+                    captureStart: null
+                });
+            }
+        }
+
+        // Complete capture
+        function completeCapture(team) {
+            if (!appState.currentBattle || !appState.currentFlag) return;
+            
+            const flagRef = database.ref('flags/' + appState.currentBattle + '/' + appState.currentFlag);
+            
+            // Update flag color
+            flagRef.update({
+                color: team,
+                status: 'idle',
+                capturingTeam: null,
+                captureStart: null
+            }).then(() => {
+                // Check if all flags are the same color
+                checkBattleEnd();
+            });
+            
+            // Clean up
+            delete appState.captureTimers[team];
+        }
+
+        // Check if the battle should end
+        function checkBattleEnd() {
+            if (!appState.currentBattle) return;
+            
+            const flagsRef = database.ref('flags/' + appState.currentBattle);
+            flagsRef.once('value').then(snapshot => {
+                const flags = snapshot.val();
+                if (!flags) return;
+                
+                let firstColor = null;
+                let allSame = true;
+                
+                for (const key in flags) {
+                    if (!firstColor) {
+                        firstColor = flags[key].color;
+                    } else if (flags[key].color !== firstColor) {
+                        allSame = false;
+                        break;
+                    }
+                }
+                
+                if (allSame && firstColor) {
+                    // End the battle
+                    const battleRef = database.ref('battles/' + appState.currentBattle);
+                    battleRef.update({
+                        status: 'ended',
+                        winner: firstColor,
+                        endedAt: firebase.database.ServerValue.TIMESTAMP
+                    });
+                }
+            });
+        }
+
+        // Show end screen
+        function showEndScreen(winner, isHost) {
+            const endScreen = document.getElementById('end-screen');
+            const endTitle = document.getElementById('end-title');
+            const winnerColor = document.getElementById('winner-color');
+            const winnerName = document.getElementById('winner-name');
+            
+            // Set winner info
+            const colorMap = {
+                blue: { name: 'BLUE TEAM', class: 'victory' },
+                red: { name: 'RED TEAM', class: 'defeat' },
+                yellow: { name: 'YELLOW TEAM', class: 'victory' },
+                green: { name: 'GREEN TEAM', class: 'victory' }
+            };
+            
+            const winnerInfo = colorMap[winner] || { name: 'UNKNOWN', class: 'victory' };
+            
+            endTitle.textContent = isHost ? 'VICTORY' : winner === 'red' ? 'DEFEAT' : 'VICTORY';
+            endTitle.className = 'end-title ' + (isHost ? 'victory' : winner === 'red' ? 'defeat' : 'victory');
+            winnerColor.className = 'winner-color';
+            winnerColor.classList.add('color-' + winner);
+            winnerName.textContent = winnerInfo.name;
+            
+            // Play sound
+            if (isHost || winner !== 'red') {
+                document.getElementById('victory-sound').play();
+            } else {
+                document.getElementById('defeat-sound').play();
+            }
+            
+            endScreen.style.display = 'flex';
+        }
+
+        // Load existing battles
+        function loadBattles() {
+            const battlesList = document.getElementById('battles-list');
+            battlesList.innerHTML = '<div class="spinner"></div>';
+            
+            const battlesRef = database.ref('battles');
+            battlesRef.on('value', snapshot => {
+                battlesList.innerHTML = '';
+                
+                snapshot.forEach(battleSnapshot => {
+                    const battle = battleSnapshot.val();
+                    const battleCard = document.createElement('div');
+                    battleCard.className = 'battle-card';
+                    battleCard.innerHTML = `
+                        <div class="battle-card-header">
+                            <div class="battle-card-title">${battle.name}</div>
+                            <div class="battle-card-id">ID: ${battleSnapshot.key}</div>
+                        </div>
+                        <div class="battle-card-body">
+                            <div>${battle.mode}</div>
+                            <div class="battle-card-status ${battle.status === 'pending' ? 'status-pending' : 
+                                battle.status === 'active' ? 'status-active' : 'status-ended'}">
+                                ${battle.status.toUpperCase()}
+                            </div>
+                        </div>
+                    `;
+                    
+                    battleCard.addEventListener('click', () => {
+                        appState.currentBattle = battleSnapshot.key;
+                        switchView('host');
+                        setupHostView(battleSnapshot.key);
+                    });
+                    
+                    battlesList.appendChild(battleCard);
+                });
+                
+                if (battlesList.children.length === 0) {
+                    battlesList.innerHTML = '<div class="form-label">No active battles found</div>';
+                }
+            });
+        }
+
+        // Show toast message
+        function showToast(message, type) {
+            const toast = document.getElementById('toast');
+            toast.textContent = message;
+            toast.className = 'toast toast-' + type;
+            toast.classList.add('show');
+            
+            setTimeout(() => {
+                toast.classList.remove('show');
+            }, 3000);
+        }
+
+        // Initialize the app when the DOM is loaded
+        document.addEventListener('DOMContentLoaded', init);
+    </script>
+</body>
+</html>
